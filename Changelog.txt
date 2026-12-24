@@ -3,6 +3,7 @@ MerlinNginx Changelog
 1.0.0
    - add        上线，前端界面样式对齐 Lucky
    - add        支持独立启停 PHP 组件
-   - add        支持服务启动成功后自动执行自定义命令
+   - add        支持服务启动/关闭成功后自动执行自定义命令
    - add        支持前端在线编辑并保存 Nginx / PHP 配置，支持上传文件覆盖
    - add        支持上传压缩包自动解压覆盖 HTML 目录
+   - add        支持打包下载当前 HTML 站点目录文件

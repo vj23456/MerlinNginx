@@ -187,13 +187,22 @@ start_nginx(){ # 启动服务
 }
 
 stop_nginx(){ # 停止服务
+	local had_running=0
 	cru d nginxTimer 2>/dev/null
+
+	if pidof nginx >/dev/null 2>&1 || pidof php8-fpm >/dev/null 2>&1; then
+		had_running=1
+	fi
 
 	# 处理防火墙
 	remove_firewall
 
 	killall nginx >/dev/null 2>&1
 	killall php8-fpm >/dev/null 2>&1
+	if [ "${had_running}" = "1" ] && [ -n "${nginx_custom_stop_cmd}" ]; then
+		echo_date "▶️执行关闭时命令：${nginx_custom_stop_cmd}"
+		eval "${nginx_custom_stop_cmd}" 2>&1
+	fi
 	dbus set nginx_status="已停止"
 	dbus set nginx_watchdog="0"
 	dbus set nginx_firewall="0"
@@ -219,28 +228,27 @@ scan_nginx(){ # 扫描服务
 }
 
 check_status(){
-	local ret np pp
+	local nginx_ret php_ret np pp
 	if [ "${nginx_enable}" != "1" ]; then
-		ret="Nginx 插件未启用"
+		nginx_ret="Nginx 未启用"
+		php_ret="PHP 未启用"
 	else
 		np=$(pidof nginx 2>/dev/null)
 		pp=$(pidof php8-fpm 2>/dev/null)
 		if [ -n "${np}" ]; then
-			ret="Nginx 进程运行正常！（PID：${np}）"
-			if [ "${nginx_php_enable}" = "1" ]; then
-				if [ -n "${pp}" ]; then
-					ret="${ret} PHP 进程运行正常（PID：${pp}）"
-				else
-					ret="${ret} PHP 进程未运行！"
-				fi
-			else
-				ret="${ret} PHP 组件已关闭"
-			fi
+			nginx_ret="Nginx 运行正常（PID：${np}）"
 		else
-			ret="Nginx 进程未运行！"
+			nginx_ret="Nginx 进程未运行！"
+		fi
+		if [ "${nginx_php_enable}" != "1" ]; then
+			php_ret="PHP 未启用"
+		elif [ -n "${pp}" ]; then
+			php_ret="PHP 运行正常（PID：${pp}）"
+		else
+			php_ret="PHP 进程未运行！"
 		fi
 	fi
-	http_response "$ret"
+	http_response "${nginx_ret}|${php_ret}"
 }
 
 read_conf(){
@@ -279,7 +287,6 @@ save_conf(){
 	fi
 	file=$(get_conf_file "${target}")
 	mkdir -p "$(dirname "${file}")" >/dev/null 2>&1
-	[ -f "${file}" ] && cp -f "${file}" "${file}.bak" >/dev/null 2>&1
 	mv -f "${UPLOAD_DIR}/nginx_edit_tmp" "${file}"
 	chmod 644 "${file}" >/dev/null 2>&1
 	echo_date "✅配置已保存：${file}"
@@ -309,7 +316,6 @@ upload_conf(){
 	fi
 	file=$(get_conf_file "${target}")
 	mkdir -p "$(dirname "${file}")" >/dev/null 2>&1
-	[ -f "${file}" ] && cp -f "${file}" "${file}.bak" >/dev/null 2>&1
 	mv -f "${up}" "${file}"
 	chmod 644 "${file}" >/dev/null 2>&1
 	echo_date "✅已使用上传文件覆盖：${file}"
@@ -320,37 +326,25 @@ upload_conf(){
 	fi
 }
 
-upload_www(){
-	local up="" tmp="${UPLOAD_DIR}/nginx_www_extract" src
+download_www(){
 	ensure_dirs
-	for f in "${UPLOAD_DIR}/nginx_upload_www.tar.gz" "${UPLOAD_DIR}/nginx_upload_www.zip" "${UPLOAD_DIR}/nginx_upload_www.tar"; do
-		if [ -f "$f" ]; then
-			up="$f"
-			break
-		fi
-	done
-	if [ -z "${up}" ]; then
+	mkdir -p "${WWW_DIR}" >/dev/null 2>&1
+	rm -f "${UPLOAD_DIR}/nginx_www_backup.tar.gz"
+	tar -czf "${UPLOAD_DIR}/nginx_www_backup.tar.gz" -C "${WWW_DIR}" . >/dev/null 2>&1
+}
+
+upload_www(){
+	local tmp="${UPLOAD_DIR}/nginx_www_extract" src
+	local up="${UPLOAD_DIR}/nginx_upload_www.tar.gz"
+	ensure_dirs
+	if [ ! -f "${up}" ]; then
 		echo_date "❌未检测到上传的压缩包"
 		return 1
 	fi
 	echo_date "📦检测到上传压缩包：${up##*/}"
 	rm -rf "${tmp}"
 	mkdir -p "${tmp}"
-	case "${up}" in
-		*.tar.gz)
-			tar -xzf "${up}" -C "${tmp}" >/dev/null 2>&1
-			;;
-		*.tar)
-			tar -xf "${up}" -C "${tmp}" >/dev/null 2>&1
-			;;
-		*.zip)
-			if command -v unzip >/dev/null 2>&1; then
-				unzip -oq "${up}" -d "${tmp}" >/dev/null 2>&1
-			else
-				busybox unzip -oq "${up}" -d "${tmp}" >/dev/null 2>&1
-			fi
-			;;
-	esac
+	tar -xzf "${up}" -C "${tmp}" >/dev/null 2>&1
 	if [ "$?" != "0" ] || [ -z "$(ls -A "${tmp}" 2>/dev/null)" ]; then
 		echo_date "❌压缩包解压失败，请检查压缩包是否完整"
 		rm -rf "${tmp}" "${up}"
@@ -429,6 +423,10 @@ case $2 in # 网页前端操作通知
 		echo_date "📤开始解压覆盖 HTML 目录..." | tee -a ${LOG_FILE}
 		upload_www | tee -a ${LOG_FILE}
 		echo DD01N05S | tee -a ${LOG_FILE}
+	;;
+	downloadwww)
+		download_www
+		http_response "$1"
 	;;
 	*)
 		[ "$2" ] && http_response "$1"

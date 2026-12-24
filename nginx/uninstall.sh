@@ -14,7 +14,7 @@ rm -rf /tmp/upload/nginx_* 2>/dev/null
 
 # 移除插件 dbus 配置
 source /koolshare/scripts/base.sh
-for key in nginx_version nginx_enable nginx_watchdog nginx_firewall nginx_php_enable nginx_custom_cmd nginx_status nginx_port nginx_htpcore nginx_phpcore nginx_core; do
+for key in nginx_version nginx_enable nginx_watchdog nginx_firewall nginx_php_enable nginx_custom_cmd nginx_custom_stop_cmd nginx_status nginx_port nginx_htpcore nginx_phpcore nginx_core; do
 	dbus remove ${key} >/dev/null 2>&1
 done
 dbus remove softcenter_module_nginx_name >/dev/null 2>&1

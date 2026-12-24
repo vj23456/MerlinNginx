@@ -187,6 +187,27 @@ install_now(){
 	[ ! -d "/opt/etc" ] && mkdir -p "/opt/etc/" && chmod -R 755 /opt/etc/
 	[ ! -d "/opt/lib" ] && mkdir -p "/opt/lib/" && chmod -R 755 /opt/lib/
 
+	# 升级/覆盖安装时保留已有配置和站点文件
+	local KEEP_NGINX=0
+	local KEEP_PHP=0
+	local KEEP_WWW=0
+	if [ -f "/opt/etc/nginx/nginx.conf" ]; then
+		mv -f "/opt/etc/nginx/nginx.conf" "/opt/etc/nginx/nginx.conf.keep"
+		KEEP_NGINX=1
+	fi
+	if [ -f "/opt/etc/php8-fpm.ini" ]; then
+		mv -f "/opt/etc/php8-fpm.ini" "/opt/etc/php8-fpm.ini.keep"
+		KEEP_PHP=1
+	elif [ -f "/opt/etc/php8-fpm.conf" ]; then
+		mv -f "/opt/etc/php8-fpm.conf" "/opt/etc/php8-fpm.ini.keep"
+		KEEP_PHP=1
+	fi
+	if [ -d "/opt/etc/www" ]; then
+		rm -rf /opt/etc/www.keep
+		mv /opt/etc/www /opt/etc/www.keep
+		KEEP_WWW=1
+	fi
+
 	# install file
 	echo_date "安装插件相关文件..."
 	cd /tmp
@@ -197,6 +218,22 @@ install_now(){
 	cp -rf /tmp/${module}/uninstall.sh /koolshare/scripts/uninstall_${module}.sh
 	cp -rf /tmp/${module}/opt/* /opt/
 	rm -f /opt/etc/php8-fpm.conf >/dev/null 2>&1
+	if [ "${KEEP_NGINX}" = "1" ]; then
+		mv -f "/opt/etc/nginx/nginx.conf.keep" "/opt/etc/nginx/nginx.conf"
+	else
+		rm -f "/opt/etc/nginx/nginx.conf.keep" >/dev/null 2>&1
+	fi
+	if [ "${KEEP_PHP}" = "1" ]; then
+		mv -f "/opt/etc/php8-fpm.ini.keep" "/opt/etc/php8-fpm.ini"
+	else
+		rm -f "/opt/etc/php8-fpm.ini.keep" >/dev/null 2>&1
+	fi
+	if [ "${KEEP_WWW}" = "1" ]; then
+		rm -rf /opt/etc/www
+		mv /opt/etc/www.keep /opt/etc/www
+	else
+		rm -rf /opt/etc/www.keep >/dev/null 2>&1
+	fi
 	cd /koolshare/bin
 	ln -sf php8-fpm php-fpm
 
@@ -272,6 +309,7 @@ install_now(){
 	dbus_nset ${module}_firewall "0"
 	dbus_nset ${module}_php_enable "1"
 	dbus_nset ${module}_custom_cmd ""
+	dbus_nset ${module}_custom_stop_cmd ""
 	dbus_nset ${module}_status "已停止"
 	dbus_nset ${module}_port ""
 

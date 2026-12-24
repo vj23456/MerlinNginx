@@ -492,6 +492,16 @@
 .ls-mesh-signal { opacity: 0; }
 .ls-mesh-glow { opacity: .15; }
 .ls-mesh-node { opacity: .55; }
+.ls-mesh-link { opacity: .65; }
+.ls-mesh-label {
+	font-size: 7px;
+	font-weight: 700;
+	letter-spacing: .3px;
+	fill: currentColor;
+	opacity: .9;
+	font-family: -apple-system, "Segoe UI", sans-serif;
+}
+.ls-mesh-hex { stroke-dasharray: 42 16; }
 
 @media (min-width: 760px) {
 	.ls-card-hero.is-running .ls-mesh { display: block; }
@@ -503,12 +513,13 @@
 	}
 	.ls-mesh-orbit {
 		transform-origin: 125px 48px;
-		animation: ls-orbit-spin 26s linear infinite;
+		animation: ls-orbit-spin 30s linear infinite;
 	}
 	.ls-mesh-node { animation: ls-node-twinkle 3.4s ease-in-out infinite; }
-	.ls-mesh-signal { animation: ls-flow-mid 5s linear infinite; }
-	.ls-mesh-signal.f-a { animation-name: ls-flow-diag-a; animation-delay: -1.7s; }
-	.ls-mesh-signal.f-b { animation-name: ls-flow-diag-b; animation-delay: -3.3s; }
+	.ls-mesh-hex { animation: ls-hex-dash 2.8s linear infinite; }
+	.ls-mesh-signal { animation: ls-flow-php 4.8s linear infinite; }
+	.ls-mesh-signal.f-a { animation-name: ls-flow-www; animation-delay: -2.4s; }
+	.ls-mesh-signal.f-b { animation-name: ls-flow-php; animation-delay: -3.2s; }
 }
 @keyframes ls-hub-pulse {
 	0%, 100% { opacity: .10; transform: scale(.85); }
@@ -521,26 +532,24 @@
 	0%, 100% { opacity: .35; }
 	50% { opacity: .95; }
 }
-@keyframes ls-flow-mid {
-	0% { opacity: 0; transform: translate(12px,46px); }
-	10% { opacity: .9; }
-	50% { opacity: 1; transform: translate(125px,48px); }
-	90% { opacity: .9; }
-	100% { opacity: 0; transform: translate(238px,50px); }
+@keyframes ls-hex-dash {
+	to { stroke-dashoffset: -58; }
 }
-@keyframes ls-flow-diag-a {
-	0% { opacity: 0; transform: translate(45px,18px); }
-	10% { opacity: .9; }
-	50% { opacity: 1; transform: translate(125px,48px); }
+@keyframes ls-flow-php {
+	0% { opacity: 0; transform: translate(34px,48px); }
+	12% { opacity: .9; }
+	42% { opacity: 1; transform: translate(125px,48px); }
+	52% { opacity: 1; transform: translate(125px,48px); }
 	90% { opacity: .9; }
-	100% { opacity: 0; transform: translate(210px,76px); }
+	100% { opacity: 0; transform: translate(214px,28px); }
 }
-@keyframes ls-flow-diag-b {
-	0% { opacity: 0; transform: translate(205px,22px); }
-	10% { opacity: .9; }
-	50% { opacity: 1; transform: translate(125px,48px); }
+@keyframes ls-flow-www {
+	0% { opacity: 0; transform: translate(34px,48px); }
+	12% { opacity: .9; }
+	42% { opacity: 1; transform: translate(125px,48px); }
+	52% { opacity: 1; transform: translate(125px,48px); }
 	90% { opacity: .9; }
-	100% { opacity: 0; transform: translate(40px,74px); }
+	100% { opacity: 0; transform: translate(214px,68px); }
 }
 
 .ls-icon {
@@ -650,7 +659,7 @@
 	position: absolute;
 	content: "";
 	height: 16px; width: 16px;
-	left: 2px; bottom: 2px;
+	left: 2px; top: 2px;
 	background: #ffffff;
 	border-radius: 50%;
 	transition: 0.2s ease;
@@ -661,7 +670,7 @@
 	border-color: var(--ls-accent);
 }
 .ls-switch input:checked + .ls-slider:before {
-	transform: translateX(20px);
+	left: 22px;
 }
 .ls-wrap button:focus-visible,
 .ls-wrap a:focus-visible,
@@ -670,8 +679,8 @@
 	outline-offset: 3px;
 }
 .ls-switch-sm { width: 36px; height: 20px; }
-.ls-switch-sm .ls-slider:before { width: 14px; height: 14px; left: 2px; bottom: 2px; }
-.ls-switch-sm input:checked + .ls-slider:before { transform: translateX(16px); }
+.ls-switch-sm .ls-slider:before { width: 14px; height: 14px; left: 2px; top: 2px; }
+.ls-switch-sm input:checked + .ls-slider:before { left: 18px; }
 
 /* ==================== Buttons ==================== */
 .ls-quick-actions {
@@ -790,11 +799,12 @@
 	justify-content: space-between;
 	min-height: 50px;
 	gap: 12px;
+	padding: 10px 0;
 	border-bottom: 1px solid rgba(255, 255, 255, 0.10);
 }
 #app.ls-ui-light .ls-setting-row { border-bottom-color: var(--ls-border); }
-.ls-setting-row:first-child { margin-top: -5px; }
-.ls-setting-row:last-child { border-bottom: none; margin-bottom: -6px; }
+.ls-setting-row:first-child { margin-top: 0; }
+.ls-setting-row:last-child { border-bottom: none; margin-bottom: 0; }
 .ls-setting-info { min-width: 0; }
 .ls-setting-title {
 	font-size: 14px;
@@ -833,7 +843,26 @@
 	transition: border-color .15s ease;
 }
 .ls-input:focus { border-color: var(--ls-accent); }
-#nginx_custom_cmd { width: 320px; max-width: 52vw; }
+#nginx_core {
+	display: inline-flex;
+	align-items: center;
+	gap: 30px;
+	white-space: nowrap;
+}
+.ls-cmd-textarea {
+	height: auto;
+	min-height: 52px;
+	padding: 6px 10px;
+	line-height: 1.45;
+	resize: vertical;
+	white-space: pre-wrap;
+	word-break: break-word;
+	overflow-y: auto;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+.ls-cmd-textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
+#nginx_custom_cmd, #nginx_custom_stop_cmd { width: 320px; max-width: 52vw; }
 
 /* Reset checkbox block */
 .ls-reset-list {
@@ -985,10 +1014,10 @@
 @media (max-width: 780px) {
 	.ls-card { padding: 12px; }
 	.ls-header { flex-direction: column; align-items: flex-start; }
-	.ls-setting-row { flex-direction: column; align-items: flex-start; min-height: auto; padding: 8px 0; }
+	.ls-setting-row { flex-direction: column; align-items: flex-start; min-height: auto; padding: 10px 0; }
 	.ls-setting-ctrl { justify-content: flex-start; }
 	.ls-config-actions { justify-content: flex-start; }
-	#nginx_custom_cmd { width: 100%; max-width: 100%; }
+	#nginx_custom_cmd, #nginx_custom_stop_cmd { width: 100%; max-width: 100%; }
 }
 </style>
 <script type="text/javascript">
@@ -997,7 +1026,7 @@ var refresh_flag;
 var count_down;
 var current_conf_target = "nginx";
 var params_check = ['nginx_php_enable', 'nginx_watchdog', 'nginx_firewall'];
-var params_input = ['nginx_custom_cmd'];
+var params_input = ['nginx_custom_cmd', 'nginx_custom_stop_cmd'];
 
 String.prototype.myReplace = function(f, e){
 	var reg = new RegExp(f, "g");
@@ -1068,15 +1097,19 @@ function conf2obj(){
 		}
 	}
 	E("nginx_custom_cmd").value = dbus["nginx_custom_cmd"] || "";
+	E("nginx_custom_stop_cmd").value = dbus["nginx_custom_stop_cmd"] || "";
 	E("nginx_master_enable").checked = (dbus["nginx_enable"] == "1");
 	if (dbus["nginx_version"]) {
 		E("nginx_version").innerHTML = "&nbsp;v" + dbus["nginx_version"];
 	}
-	var core = dbus["nginx_core"] || "";
-	if (!core && (dbus["nginx_htpcore"] || dbus["nginx_phpcore"])) {
-		core = (dbus["nginx_htpcore"] || "") + "<br>" + (dbus["nginx_phpcore"] || "");
+	var core_htp = dbus["nginx_htpcore"] || "";
+	var core_php = dbus["nginx_phpcore"] || "";
+	if (!core_htp && !core_php && dbus["nginx_core"]) {
+		var core_parts = String(dbus["nginx_core"]).split(/<br\s*\/?>/i);
+		core_htp = core_parts[0] || "";
+		core_php = core_parts[1] || "";
 	}
-	E("nginx_core").innerHTML = core || "*";
+	E("nginx_core").innerHTML = "<span>" + (core_htp || "*") + "</span><span>" + (core_php || "*") + "</span>";
 }
 
 function render_ports(){
@@ -1159,6 +1192,30 @@ function register_event(){
 	});
 }
 
+function apply_status_pill(part, pillId, dotId, textId, fallbackLabel){
+	var text = $.trim(part || "");
+	if (!text) text = fallbackLabel + " 未知状态";
+	var pill = E(pillId);
+	var dot = E(dotId);
+	var pillText = E(textId);
+	if (pillText) pillText.innerHTML = text;
+	if (pill) pill.classList.remove("is-running", "is-warn", "is-error", "is-pending");
+	if (dot) dot.classList.remove("running", "warn", "error", "pending");
+	if (/未运行|失败|已停止/.test(text)) {
+		if (pill) pill.classList.add("is-error");
+		if (dot) dot.classList.add("error");
+	} else if (/未启用|已关闭/.test(text)) {
+		if (pill) pill.classList.add("is-warn");
+		if (dot) dot.classList.add("warn");
+	} else if (/运行正常|运行中/.test(text)) {
+		if (pill) pill.classList.add("is-running");
+		if (dot) dot.classList.add("running");
+	} else {
+		if (pill) pill.classList.add("is-pending");
+		if (dot) dot.classList.add("pending");
+	}
+}
+
 function check_status(){
 	var id = parseInt(Math.random() * 100000000);
 	var postData = {"id": id, "method": "nginx_config.sh", "params": ['status'], "fields": ""};
@@ -1169,36 +1226,14 @@ function check_status(){
 		data: JSON.stringify(postData),
 		success: function (response) {
 			var text = response.result || "";
-			var pillText = E("ls_status_pill_text");
-			if (pillText) pillText.innerHTML = text;
-			var pill = E("ls_status_pill");
-			var dot = E("ls_status_dot");
-			if (pill) pill.classList.remove("is-running", "is-warn", "is-error", "is-pending");
-			if (dot) dot.classList.remove("running", "warn", "error", "pending");
-			if (/未运行|失败|已停止/.test(text)) {
-				if (pill) pill.classList.add("is-error");
-				if (dot) dot.classList.add("error");
-			} else if (/未启用/.test(text)) {
-				if (pill) pill.classList.add("is-warn");
-				if (dot) dot.classList.add("warn");
-			} else if (/运行正常|运行中/.test(text)) {
-				if (pill) pill.classList.add("is-running");
-				if (dot) dot.classList.add("running");
-			} else {
-				if (pill) pill.classList.add("is-pending");
-				if (dot) dot.classList.add("pending");
-			}
+			var parts = text.split("|");
+			apply_status_pill(parts[0], "nginx_status_pill", "nginx_status_dot", "nginx_status_pill_text", "Nginx");
+			apply_status_pill(parts[1], "php_status_pill", "php_status_dot", "php_status_pill_text", "PHP");
 			setTimeout("check_status();", 10000);
 		},
 		error: function(){
-			var pill = E("ls_status_pill");
-			var dot = E("ls_status_dot");
-			if (pill) pill.classList.remove("is-running", "is-warn", "is-error", "is-pending");
-			if (dot) dot.classList.remove("running", "warn", "error", "pending");
-			if (pill) pill.classList.add("is-error");
-			if (dot) dot.classList.add("error");
-			var pillText = E("ls_status_pill_text");
-			if (pillText) pillText.innerHTML = "获取运行状态失败";
+			apply_status_pill("Nginx 进程未运行！", "nginx_status_pill", "nginx_status_dot", "nginx_status_pill_text", "Nginx");
+			apply_status_pill("PHP 进程未运行！", "php_status_pill", "php_status_dot", "php_status_pill_text", "PHP");
 			setTimeout("check_status();", 5000);
 		}
 	});
@@ -1215,6 +1250,7 @@ function save(mode){
 	new_dbus["nginx_watchdog"] = E("nginx_master_enable").checked && E("nginx_watchdog").checked ? "1" : "0";
 	new_dbus["nginx_firewall"] = E("nginx_master_enable").checked && E("nginx_firewall").checked ? "1" : "0";
 	new_dbus["nginx_custom_cmd"] = E("nginx_custom_cmd").value;
+	new_dbus["nginx_custom_stop_cmd"] = E("nginx_custom_stop_cmd").value;
 	var id = parseInt(Math.random() * 100000000);
 	var postData = {"id": id, "method": "nginx_config.sh", "params": ["web_submit"], "fields": new_dbus};
 	$.ajax({
@@ -1435,15 +1471,8 @@ function upload_www_archive(input){
 	var file = input.files && input.files[0];
 	if (!file) return;
 	var name = file.name.toLowerCase();
-	var ext = "";
-	if (/\.tar\.gz$/.test(name) || /\.tgz$/.test(name)) {
-		ext = ".tar.gz";
-	} else if (/\.zip$/.test(name)) {
-		ext = ".zip";
-	} else if (/\.tar$/.test(name)) {
-		ext = ".tar";
-	} else {
-		alert("仅支持 .tar.gz / .tgz / .zip / .tar 压缩包！");
+	if (!/\.tar\.gz$/.test(name)) {
+		alert("仅支持 .tar.gz 压缩包！");
 		input.value = "";
 		return;
 	}
@@ -1452,7 +1481,7 @@ function upload_www_archive(input){
 		return;
 	}
 	var formData = new FormData();
-	formData.append("nginx_upload_www" + ext, file);
+	formData.append("nginx_upload_www.tar.gz", file);
 	$.ajax({
 		url: "/_upload",
 		type: "POST",
@@ -1477,6 +1506,36 @@ function upload_www_archive(input){
 			} else {
 				alert("上传失败，请重试！");
 			}
+		}
+	});
+}
+
+function download_www_archive(){
+	var id = parseInt(Math.random() * 100000000);
+	var postData = {"id": id, "method": "nginx_config.sh", "params": ["downloadwww"], "fields": {}};
+	$.ajax({
+		type: "POST",
+		url: "/_api/",
+		cache: false,
+		data: JSON.stringify(postData),
+		dataType: "json",
+		success: function(r) {
+			if (r.result == id) {
+				var a = document.createElement("a");
+				a.href = window.location.protocol + "//" + window.location.host + "/_temp/nginx_www_backup.tar.gz?t=" + (new Date().getTime());
+				a.download = "nginx_www.tar.gz";
+				document.body.appendChild(a);
+				a.click();
+				setTimeout(function() {
+					document.body.removeChild(a);
+					window.URL.revokeObjectURL(a.href);
+				}, 1000);
+			} else {
+				alert("打包下载失败，请重试！");
+			}
+		},
+		error: function() {
+			alert("打包下载失败，请重试！");
 		}
 	});
 }
@@ -1550,7 +1609,7 @@ function upload_www_archive(input){
 										<!-- Header -->
 										<div class="ls-header">
 											<div class="ls-title-group">
-												<span class="ls-title">Nginx Web 服务</span>
+												<span class="ls-title">Nginx</span>
 												<div class="ls-meta-row">
 													<span class="ls-badge">插件版本<span id="nginx_version"></span></span>
 													<a class="ls-badge ls-badge-link" href="https://github.com/vj23456/MerlinNginx/blob/main/Changelog.txt" target="_blank" rel="noopener noreferrer">更新日志 ↗</a>
@@ -1575,25 +1634,44 @@ function upload_www_archive(input){
 											<svg class="ls-mesh" viewBox="0 0 250 96" fill="none" aria-hidden="true" focusable="false">
 												<defs>
 													<linearGradient id="ls_link_fade">
-														<stop stop-color="currentColor" stop-opacity=".08"/>
+														<stop stop-color="currentColor" stop-opacity=".14"/>
 														<stop offset=".5" stop-color="currentColor" stop-opacity=".55"/>
-														<stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
+														<stop offset="1" stop-color="currentColor" stop-opacity=".18"/>
 													</linearGradient>
 												</defs>
-												<ellipse class="ls-mesh-orbit" cx="125" cy="48" rx="104" ry="40" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="2 5"/>
-												<path stroke="url(#ls_link_fade)" stroke-width="1.1" d="M125 48 45 18M125 48 205 22M125 48 40 74M125 48 210 76M125 48 12 46M125 48 238 50"/>
+												<!-- 旋转虚线轨道环 -->
+												<ellipse class="ls-mesh-orbit" cx="125" cy="48" rx="98" ry="38" stroke="currentColor" stroke-opacity=".16" stroke-dasharray="2 6"/>
+												<!-- 链路：客户端 -> Nginx 代理核心 -> PHP / 静态站点 -->
+												<path class="ls-mesh-link" stroke="url(#ls_link_fade)" stroke-width="1.1" d="M48 48H108"/>
+												<path class="ls-mesh-link" stroke="url(#ls_link_fade)" stroke-width="1.1" d="M142 44C166 44 177 28 198 28"/>
+												<path class="ls-mesh-link" stroke="url(#ls_link_fade)" stroke-width="1.1" d="M142 52C166 52 177 68 198 68"/>
+												<!-- 客户端节点（浏览器 / 地球） -->
+												<g class="ls-mesh-node">
+													<circle cx="34" cy="48" r="12" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".85"/>
+													<ellipse cx="34" cy="48" rx="5" ry="12" fill="none" stroke="currentColor" stroke-width="1" opacity=".65"/>
+													<path d="M22 48h24M34 36v24" stroke="currentColor" stroke-width="1" opacity=".55"/>
+												</g>
+												<!-- Nginx 代理核心 -->
+												<g>
+													<circle class="ls-mesh-glow" cx="125" cy="48" r="18"/>
+													<path class="ls-mesh-hex" d="M125 31L141 40V56L125 65L109 56V40Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+													<polyline points="119,55 119,41 131,55 131,41" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+												</g>
+												<!-- PHP 后端节点 -->
+												<g class="ls-mesh-node">
+													<rect x="200" y="18" width="28" height="19" rx="5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+													<text x="214" y="30.5" text-anchor="middle" class="ls-mesh-label">PHP</text>
+												</g>
+												<!-- 静态站点节点 -->
+												<g class="ls-mesh-node">
+													<path d="M203 58h14l6 6v14h-20z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+													<path d="M217 58v6h6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+													<text x="213" y="73.5" text-anchor="middle" class="ls-mesh-label">WWW</text>
+												</g>
+												<!-- 流动数据包 -->
 												<g fill="currentColor">
-													<circle class="ls-mesh-node" cx="45" cy="18" r="2.4"/>
-													<circle class="ls-mesh-node" cx="205" cy="22" r="2.4" style="animation-delay:-.7s"/>
-													<circle class="ls-mesh-node" cx="40" cy="74" r="2.2" style="animation-delay:-1.4s"/>
-													<circle class="ls-mesh-node" cx="210" cy="76" r="2.2" style="animation-delay:-2.1s"/>
-													<circle class="ls-mesh-node" cx="12" cy="46" r="2" style="animation-delay:-1s"/>
-													<circle class="ls-mesh-node" cx="238" cy="50" r="2" style="animation-delay:-2.6s"/>
-													<circle class="ls-mesh-glow" cx="125" cy="48" r="11"/>
-													<circle cx="125" cy="48" r="7" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".9"/>
-													<circle cx="125" cy="48" r="2.8"/>
 													<g class="ls-mesh-signal">
-														<circle r="4.5" opacity=".22"/><circle r="2" fill="var(--ls-accent)"/>
+														<circle r="4.5" opacity=".22"/><circle r="1.9" fill="var(--ls-accent)"/>
 													</g>
 													<g class="ls-mesh-signal f-a">
 														<circle r="4" opacity=".22"/><circle r="1.8" fill="var(--ls-accent)"/>
@@ -1604,10 +1682,14 @@ function upload_www_archive(input){
 												</g>
 											</svg>
 											<div class="ls-status-top">
-												<div class="ls-status-main" role="status" aria-live="polite">
-													<span class="ls-status-pill" id="ls_status_pill">
-														<span id="ls_status_dot" class="ls-dot"></span>
-														<span id="ls_status_pill_text">检测中</span>
+												<div class="ls-status-main" role="status" aria-live="polite" style="gap:8px;">
+													<span class="ls-status-pill" id="nginx_status_pill">
+														<span id="nginx_status_dot" class="ls-dot"></span>
+														<span id="nginx_status_pill_text">Nginx 检测中</span>
+													</span>
+													<span class="ls-status-pill" id="php_status_pill">
+														<span id="php_status_dot" class="ls-dot"></span>
+														<span id="php_status_pill_text">PHP 检测中</span>
 													</span>
 												</div>
 												<label class="ls-master-switch" for="nginx_master_enable">
@@ -1644,7 +1726,7 @@ function upload_www_archive(input){
 													</button>
 													<button type="button" id="ly_apply_2" class="ls-btn ls-btn-sm" onclick="save(2)" title="重启 Nginx 插件" style="display:none;">
 														<svg class="ls-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9A8 8 0 1 1 4 15M4 3v6h6"/></svg>
-														重启插件
+														重启&amp;保存
 													</button>
 												</div>
 											</div>
@@ -1715,11 +1797,17 @@ function upload_www_archive(input){
 														<div class="ls-setting-desc">服务启动成功后自动执行该命令，留空则不执行</div>
 													</div>
 													<div class="ls-setting-ctrl">
-														<input type="text" id="nginx_custom_cmd" class="ls-input" placeholder="例如：echo started >> /tmp/nginx_cmd.log" autocomplete="off" spellcheck="false" />
+														<textarea id="nginx_custom_cmd" class="ls-input ls-cmd-textarea" rows="2" placeholder="例如：echo started >> /tmp/nginx_cmd.log" autocomplete="off" spellcheck="false"></textarea>
 													</div>
 												</div>
-												<div style="display:flex; justify-content:flex-end; margin-top:14px;">
-													<button type="button" class="ls-btn ls-btn-primary ls-btn-sm" onclick="save(0);">保存设置</button>
+												<div class="ls-setting-row">
+													<div class="ls-setting-info">
+														<div class="ls-setting-title">关闭时执行命令</div>
+														<div class="ls-setting-desc">服务关闭成功后自动执行该命令，留空则不执行</div>
+													</div>
+													<div class="ls-setting-ctrl">
+														<textarea id="nginx_custom_stop_cmd" class="ls-input ls-cmd-textarea" rows="2" placeholder="例如：echo stopped >> /tmp/nginx_cmd.log" autocomplete="off" spellcheck="false"></textarea>
+													</div>
 												</div>
 											</div>
 
@@ -1750,19 +1838,20 @@ function upload_www_archive(input){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">HTML 站点目录</div>
-														<div class="ls-setting-desc">路径：<code>/opt/etc/www/</code>，支持上传 .tar.gz / .tgz / .zip / .tar 压缩包，解压后自动覆盖目录内容</div>
+														<div class="ls-setting-desc">路径：<code>/opt/etc/www/</code>，支持上传 .tar.gz 压缩包，解压后自动覆盖目录内容</div>
 													</div>
 													<div class="ls-setting-ctrl ls-config-actions">
+														<button type="button" class="ls-btn ls-btn-sm" onclick="download_www_archive();">下载当前文件</button>
 														<button type="button" class="ls-btn ls-btn-sm" onclick="trigger_file_input('www_archive_file');">上传压缩包</button>
-														<input type="file" id="www_archive_file" class="ls-hidden" accept=".tar.gz,.tgz,.zip,.tar" onchange="upload_www_archive(this);" />
+														<input type="file" id="www_archive_file" class="ls-hidden" accept=".tar.gz" onchange="upload_www_archive(this);" />
 													</div>
 												</div>
 												<div class="ls-help-callout">
 													<strong>说明：</strong>
 													<ul style="margin:6px 0 0 0;">
 														<li>在线编辑或上传配置覆盖后，若服务正在运行将自动重启以应用新配置。</li>
-														<li>上传 HTML 压缩包会<em>清空并覆盖</em> <code>/opt/etc/www/</code> 原有内容，操作前请做好备份。</li>
-														<li>配置文件会自动保留一份 <code>.bak</code> 备份。</li>
+														<li>上传 HTML 压缩包会<em>清空并覆盖</em> <code>/opt/etc/www/</code> 原有内容，操作前请先下载备份。</li>
+														<li>“下载当前文件”会将当前 <code>/opt/etc/www/</code> 打包为 tar.gz 下载。</li>
 													</ul>
 												</div>
 											</div>
@@ -1773,7 +1862,7 @@ function upload_www_archive(input){
 											<strong>安全提示：</strong>
 											<ul style="margin:6px 0 0 0;">
 												<li>若无必要请务必 <em>不要开启</em> 外部访问，开启后请确认防火墙与服务配置安全。</li>
-												<li>自定义启动命令会在 <em>root 权限</em> 下执行，请谨慎填写。</li>
+												<li>自定义启动/关闭命令会在 <em>root 权限</em> 下执行，请谨慎填写。</li>
 												<li>修改配置文件前请确认语法正确，错误配置可能导致服务无法启动。</li>
 											</ul>
 										</div>
