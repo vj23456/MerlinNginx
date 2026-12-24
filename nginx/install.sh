@@ -146,6 +146,14 @@ install_ui(){
 	fi
 }
 
+dbus_nset(){
+	# set key when value not exist
+	local ret=$(dbus get $1)
+	if [ -z "${ret}" ];then
+		dbus set $1=$2
+	fi
+}
+
 install_now(){
 	# default value
 	local TITLE="Nginx"
@@ -162,6 +170,9 @@ install_now(){
 
 	# remove some file first
 	killall ${module} >/dev/null 2>&1
+	killall php8-fpm >/dev/null 2>&1
+	mkdir -p /tmp/upload
+	rm -rf /tmp/upload/nginx_* >/dev/null 2>&1
 	find /koolshare/init.d/ -name "*${module}*"|xargs rm -rf >/dev/null 2>&1
 	find /koolshare/bin/ -name "*${module}*"|xargs rm -rf >/dev/null 2>&1
 
@@ -185,6 +196,7 @@ install_now(){
 	cp -rf /tmp/${module}/webs/* /koolshare/webs/
 	cp -rf /tmp/${module}/uninstall.sh /koolshare/scripts/uninstall_${module}.sh
 	cp -rf /tmp/${module}/opt/* /opt/
+	rm -f /opt/etc/php8-fpm.conf >/dev/null 2>&1
 	cd /koolshare/bin
 	ln -sf php8-fpm php-fpm
 
@@ -195,6 +207,7 @@ install_now(){
 	chmod 755 /koolshare/scripts/${module}_*.sh >/dev/null 2>&1
 	chmod 755 /koolshare/scripts/uninstall_${module}.sh >/dev/null 2>&1
 	chmod 644 /opt/etc/php.ini >/dev/null 2>&1
+	chmod 644 /opt/etc/php8-fpm.ini >/dev/null 2>&1
 	chmod 644 /opt/etc/nsswitch.conf >/dev/null 2>&1
 	chmod -R 644 /opt/etc/nginx >/dev/null 2>&1
 	chmod -R 644 /opt/etc/php8 >/dev/null 2>&1
@@ -252,6 +265,15 @@ install_now(){
 	dbus set softcenter_module_${module}_name="${module}"
 	dbus set softcenter_module_${module}_title="${TITLE}"
 	dbus set softcenter_module_${module}_description="${DESCR}"
+
+	# 检查插件默认dbus值
+	dbus_nset ${module}_enable "0"
+	dbus_nset ${module}_watchdog "0"
+	dbus_nset ${module}_firewall "0"
+	dbus_nset ${module}_php_enable "1"
+	dbus_nset ${module}_custom_cmd ""
+	dbus_nset ${module}_status "已停止"
+	dbus_nset ${module}_port ""
 
 	# re-enable
 	if [ "${ENABLE}" == "1" -a -f "/koolshare/scripts/${module}_config.sh" ];then
