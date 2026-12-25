@@ -1,0 +1,138 @@
+{
+  "schema": 2,
+  "module": "nginx",
+  "common": {
+    "include": [
+      "install.sh",
+      "uninstall.sh",
+      "defaults",
+      "scripts",
+      "res",
+      "webs"
+    ]
+  },
+  "platforms": {
+    "hnd": {
+      "copy": [
+        {
+          "from": "runtime/armv7/core.xz",
+          "to": "runtime/armv7/core.xz"
+        },
+        {
+          "from": "runtime/armv7/SHA256SUMS",
+          "to": "runtime/armv7/SHA256SUMS"
+        },
+        {
+          "from": "runtime/armv7/kc-web",
+          "to": "runtime/armv7/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 32,
+            "machine": 40
+          }
+        },
+        {
+          "from": "runtime/aarch64/core.xz",
+          "to": "runtime/aarch64/core.xz"
+        },
+        {
+          "from": "runtime/aarch64/SHA256SUMS",
+          "to": "runtime/aarch64/SHA256SUMS"
+        },
+        {
+          "from": "runtime/aarch64/kc-web",
+          "to": "runtime/aarch64/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 64,
+            "machine": 183
+          }
+        }
+      ]
+    },
+    "mtk": {
+      "copy": [
+        {
+          "from": "runtime/aarch64/core.xz",
+          "to": "runtime/aarch64/core.xz"
+        },
+        {
+          "from": "runtime/aarch64/SHA256SUMS",
+          "to": "runtime/aarch64/SHA256SUMS"
+        },
+        {
+          "from": "runtime/aarch64/kc-web",
+          "to": "runtime/aarch64/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 64,
+            "machine": 183
+          }
+        }
+      ]
+    },
+    "qca": {
+      "copy": [
+        {
+          "from": "runtime/armv7/core.xz",
+          "to": "runtime/armv7/core.xz"
+        },
+        {
+          "from": "runtime/armv7/SHA256SUMS",
+          "to": "runtime/armv7/SHA256SUMS"
+        },
+        {
+          "from": "runtime/armv7/kc-web",
+          "to": "runtime/armv7/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 32,
+            "machine": 40
+          }
+        }
+      ]
+    },
+    "ipq32": {
+      "copy": [
+        {
+          "from": "runtime/armv7/core.xz",
+          "to": "runtime/armv7/core.xz"
+        },
+        {
+          "from": "runtime/armv7/SHA256SUMS",
+          "to": "runtime/armv7/SHA256SUMS"
+        },
+        {
+          "from": "runtime/armv7/kc-web",
+          "to": "runtime/armv7/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 32,
+            "machine": 40
+          }
+        }
+      ]
+    },
+    "ipq64": {
+      "copy": [
+        {
+          "from": "runtime/aarch64/core.xz",
+          "to": "runtime/aarch64/core.xz"
+        },
+        {
+          "from": "runtime/aarch64/SHA256SUMS",
+          "to": "runtime/aarch64/SHA256SUMS"
+        },
+        {
+          "from": "runtime/aarch64/kc-web",
+          "to": "runtime/aarch64/kc-web",
+          "executable": true,
+          "elf": {
+            "bits": 64,
+            "machine": 183
+          }
+        }
+      ]
+    }
+  }
+}

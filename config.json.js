@@ -1,11 +1,11 @@
 {
     "author": "vj23456",
-    "description": "高性能HTTP和反向代理Web服务器",
+    "description": "轻量 Web 服务器、反向代理及可选 PHP-FPM",
     "home_url": "Module_nginx.asp",
     "link": "https://github.com/vj23456/MerlinNginx",
-    "md5": "4bb56c8f79cd981e49852f5a8ac5264c",
+    "md5": "",
     "module": "nginx",
     "tags": "工具",
     "title": "Nginx",
-    "version": "1.0.0"
+    "version": "1.0.1"
 }

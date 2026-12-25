@@ -1,28 +1,20 @@
 #!/bin/sh
-/koolshare/scripts/nginx_config.sh stop # 停止运行
-
-rm -rf /koolshare/scripts/uninstall_nginx.sh # 删除卸载脚本
-rm -rf /koolshare/res/icon-nginx.png # 删除图标
-rm -rf /koolshare/scripts/nginx_* # 删除脚本文件
-rm -rf /koolshare/webs/Module_nginx.asp # 删除主页
-rm -rf /koolshare/init.d/*nginx.sh # 删除启动项
-rm -rf /koolshare/bin/nginx # 删除二进制文件
-rm -rf /koolshare/bin/php-fpm # 删除二进制文件
-rm -rf /koolshare/bin/php8-fpm # 删除二进制文件
-rm -rf /tmp/nginx.sock # 删除套接字
-rm -rf /tmp/upload/nginx_* 2>/dev/null
-
-# 移除插件 dbus 配置
-source /koolshare/scripts/base.sh
-for key in nginx_version nginx_enable nginx_watchdog nginx_firewall nginx_php_enable nginx_custom_cmd nginx_custom_stop_cmd nginx_status nginx_port nginx_htpcore nginx_phpcore nginx_core; do
-	dbus remove ${key} >/dev/null 2>&1
+. /koolshare/scripts/base.sh
+if [ -f /koolshare/nginx/owned ]; then
+    sh /koolshare/scripts/nginx_config.sh stop || exit 1
+    rm -rf /koolshare/nginx
+fi
+for name in S10nginx N68nginx; do
+    f=/koolshare/init.d/$name.sh
+    [ "$(readlink "$f")" != /koolshare/scripts/nginx_config.sh ] || rm -f "$f"
 done
-dbus remove softcenter_module_nginx_name >/dev/null 2>&1
-dbus remove softcenter_module_nginx_install >/dev/null 2>&1
-dbus remove softcenter_module_nginx_version >/dev/null 2>&1
-dbus remove softcenter_module_nginx_title >/dev/null 2>&1
-dbus remove softcenter_module_nginx_description >/dev/null 2>&1
-
-#强制删除依赖目录并解除opt路径关联(可能会引发Entware环境)
-#rm -rf /tmp/mnt/USB/nginx
-#rm -rf /tmp/opt
+rm -f /koolshare/scripts/nginx_config.sh /koolshare/res/icon-nginx.png /koolshare/webs/Module_nginx.asp
+rm -f /tmp/upload/nginx_log.txt /tmp/upload/nginx_view.txt /tmp/upload/nginx_www_backup.tar.gz /tmp/upload/nginx_upload_www.tar.gz /tmp/upload/nginx_upload_conf
+for prefix in nginx_ softcenter_module_nginx_; do
+    dbus list "$prefix" | cut -d= -f1 | while read -r key; do
+        case "$key" in "${prefix}"*) dbus remove "$key" ;; esac
+    done
+done
+rm -f /koolshare/scripts/uninstall_nginx.sh
+echo_date "已卸载。保留配置和站点 /koolshare/configs/nginx。"
+exit 0

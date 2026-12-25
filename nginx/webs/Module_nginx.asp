@@ -1019,6 +1019,27 @@
 	.ls-config-actions { justify-content: flex-start; }
 	#nginx_custom_cmd, #nginx_custom_stop_cmd { width: 100%; max-width: 100%; }
 }
+/* Keep firmware form and textarea rules outside the plugin. */
+#app .ls-modal, #app .ls-modal * {box-sizing:border-box}
+#app .ls-modal {color:var(--ls-text)}
+#app .ls-modal-body {min-height:0;overflow:auto}
+#app .ls-modal-textarea, #app .ls-cmd-textarea {
+	background-color:var(--ls-code-bg); color:var(--ls-code-text);
+	border-color:var(--ls-input-border); scrollbar-width:thin;
+	scrollbar-color:var(--ls-accent-border) transparent;
+}
+#app .ls-modal-textarea::-webkit-scrollbar {width:6px}
+#app .ls-modal-textarea::-webkit-scrollbar-thumb {background:var(--ls-accent-border);border-radius:6px}
+#app .ls-wrap code, #app .ls-setting-desc, #app .ls-modal-sub {overflow-wrap:anywhere}
+#app #cmd_auth {display:block;max-width:450px;margin-top:6px;color:var(--ls-link);font-size:11px;user-select:all}
+#app .ls-switch input:disabled + .ls-slider {opacity:.48;cursor:not-allowed}
+#app .ls-setting-row {gap:12px}
+#app .ls-setting-ctrl {max-width:100%}
+#app .ls-setting-title, #app .ls-btn {text-shadow:none}
+#app .ls-status-pill {white-space:normal}
+#app .ls-help-callout li {color:var(--ls-muted)}
+#app .ls-wrap .ls-btn-tool {color:var(--ls-tool-ink)}
+#app .ls-wrap .ls-btn-primary {color:var(--ls-btn-text)}
 </style>
 <script type="text/javascript">
 var dbus = {};
@@ -1026,7 +1047,19 @@ var refresh_flag;
 var count_down;
 var current_conf_target = "nginx";
 var params_check = ['nginx_php_enable', 'nginx_watchdog', 'nginx_firewall'];
-var params_input = ['nginx_custom_cmd', 'nginx_custom_stop_cmd'];
+var logTimer, closeTimer, logSequence = 0, cmdAllowed = false;
+function showCmdMode() {
+	var box = E("nginx_cmd_enable"), on = box.checked && cmdAllowed;
+	box.disabled = !cmdAllowed;
+	E("cmd_note").textContent = cmdAllowed ? "已获本机授权。启用后，保存的命令以 root 权限执行。" : "默认关闭。管理员须先用 SSH 执行下方命令，再刷新页面启用。";
+	E("cmd_auth").style.display = cmdAllowed ? "none" : "";
+	E("cmd_start_row").classList.toggle("ls-hidden", !on);
+	E("cmd_stop_row").classList.toggle("ls-hidden", !on);
+}
+function decodeCmd(v) {
+	try { return decodeURIComponent(escape(atob(v || ""))); } catch (e) { return ""; }
+}
+
 
 String.prototype.myReplace = function(f, e){
 	var reg = new RegExp(f, "g");
@@ -1055,6 +1088,12 @@ function applyThemeContrast() {
 	try {
 		var app = document.getElementById("app");
 		if (!app) return;
+		var skin = (app.getAttribute("skin") || "ASUSWRT").toUpperCase();
+		app.setAttribute("skin", skin);
+		if (/^(ROG|TUF|TS|TX)$/.test(skin)) {
+			app.classList.remove("ls-ui-light");
+			return;
+		}
 		if (window.parent && window.parent.webWrapper) {
 			app.classList.add("ls-ui-light");
 			return;
@@ -1091,16 +1130,18 @@ function get_dbus_data(){
 function conf2obj(){
 	for (var i = 0; i < params_check.length; i++) {
 		if (params_check[i] == "nginx_php_enable") {
-			E(params_check[i]).checked = (dbus[params_check[i]] === undefined) ? true : (dbus[params_check[i]] == "1");
+			E(params_check[i]).checked = (dbus[params_check[i]] === undefined) ? false : (dbus[params_check[i]] == "1");
 		} else if (dbus[params_check[i]] !== undefined) {
 			E(params_check[i]).checked = dbus[params_check[i]] == "1";
 		}
 	}
-	E("nginx_custom_cmd").value = dbus["nginx_custom_cmd"] || "";
-	E("nginx_custom_stop_cmd").value = dbus["nginx_custom_stop_cmd"] || "";
+	E("nginx_cmd_enable").checked = dbus.nginx_cmd_enable === "1";
+	showCmdMode();
+	E("nginx_custom_cmd").value = decodeCmd(dbus.nginx_start_b64);
+	E("nginx_custom_stop_cmd").value = decodeCmd(dbus.nginx_stop_b64);
 	E("nginx_master_enable").checked = (dbus["nginx_enable"] == "1");
 	if (dbus["nginx_version"]) {
-		E("nginx_version").innerHTML = "&nbsp;v" + dbus["nginx_version"];
+		E("nginx_version").textContent = " v" + dbus["nginx_version"];
 	}
 	var core_htp = dbus["nginx_htpcore"] || "";
 	var core_php = dbus["nginx_phpcore"] || "";
@@ -1109,16 +1150,22 @@ function conf2obj(){
 		core_htp = core_parts[0] || "";
 		core_php = core_parts[1] || "";
 	}
-	E("nginx_core").innerHTML = "<span>" + (core_htp || "*") + "</span><span>" + (core_php || "*") + "</span>";
+	var el = E("nginx_core");
+	el.textContent = "";
+	[core_htp, core_php].forEach(function(text) {
+		var span = document.createElement("span");
+		span.textContent = text || "待启动";
+		el.appendChild(span);
+	});
 }
 
 function render_ports(){
 	var el = E("nginx_port");
 	if (!el) return;
 	var raw = dbus["nginx_port"] || "";
-	var ports = raw.split(",").filter(function(p){ return p.trim() !== ""; });
+	var ports = raw.split(",").filter(function(p){ return /^\d{1,5}$/.test(p.trim()) && +p > 0 && +p <= 65535; });
 	var lan_ip = '<% nvram_get("lan_ipaddr"); %>';
-	var phpOn = E("nginx_php_enable") ? E("nginx_php_enable").checked : true;
+	var phpOn = E("nginx_php_enable") ? E("nginx_php_enable").checked : false;
 	var suffix = phpOn ? "php/index.php" : "";
 	var dg = E("dgnav");
 	if (!ports.length) {
@@ -1129,7 +1176,7 @@ function render_ports(){
 	var html = [];
 	for (var i = 0; i < ports.length; i++) {
 		var p = ports[i].trim();
-		html.push('<a href="http://' + lan_ip + ':' + p + '/' + suffix + '" target="_blank" title="IPv4访问测试"><em>' + p + '</em></a>');
+		html.push('<a href="http://' + lan_ip + ':' + p + '/' + suffix + '" target="_blank" rel="noopener noreferrer" title="IPv4访问测试"><em>' + p + '</em></a>');
 	}
 	el.innerHTML = html.join("&nbsp;&nbsp;");
 	if (dg) dg.href = "http://" + lan_ip + ":" + ports[0].trim() + "/" + suffix;
@@ -1182,13 +1229,20 @@ function register_event(){
 		show_hide_element();
 		save(0);
 	});
+	$("#nginx_cmd_enable").on("change", function(){
+		if (this.checked && (!cmdAllowed || !confirm("启停命令将以 root 权限执行，仅使用已核对的命令。确认启用？"))) this.checked = false;
+		showCmdMode();
+	});
+	$("#nginx_firewall").on("change", function(){
+		if (this.checked && !confirm("将为 Nginx 的通配监听端口放行外部访问。请确认配置和站点内容适合公开。")) this.checked = false;
+	});
 	$("#nginx_php_enable").on("change", function(){
 		render_ports();
 	});
 	bindNginxTabs();
 	// 点击遮罩关闭日志弹窗
 	$("#LoadingBar").on("click", function(e){
-		if (e.target === this) count_down = -1;
+		count_down = -1;
 	});
 }
 
@@ -1198,7 +1252,7 @@ function apply_status_pill(part, pillId, dotId, textId, fallbackLabel){
 	var pill = E(pillId);
 	var dot = E(dotId);
 	var pillText = E(textId);
-	if (pillText) pillText.innerHTML = text;
+	if (pillText) pillText.textContent = text;
 	if (pill) pill.classList.remove("is-running", "is-warn", "is-error", "is-pending");
 	if (dot) dot.classList.remove("running", "warn", "error", "pending");
 	if (/未运行|失败|已停止/.test(text)) {
@@ -1226,7 +1280,10 @@ function check_status(){
 		data: JSON.stringify(postData),
 		success: function (response) {
 			var text = response.result || "";
-			var parts = text.split("|");
+			var parts = String(text).split("|");
+			cmdAllowed = parts[2] === "1";
+			if (!cmdAllowed) E("nginx_cmd_enable").checked = false;
+			showCmdMode();
 			apply_status_pill(parts[0], "nginx_status_pill", "nginx_status_dot", "nginx_status_pill_text", "Nginx");
 			apply_status_pill(parts[1], "php_status_pill", "php_status_dot", "php_status_pill_text", "PHP");
 			setTimeout("check_status();", 10000);
@@ -1249,8 +1306,10 @@ function save(mode){
 	new_dbus["nginx_php_enable"] = E("nginx_php_enable").checked ? "1" : "0";
 	new_dbus["nginx_watchdog"] = E("nginx_master_enable").checked && E("nginx_watchdog").checked ? "1" : "0";
 	new_dbus["nginx_firewall"] = E("nginx_master_enable").checked && E("nginx_firewall").checked ? "1" : "0";
-	new_dbus["nginx_custom_cmd"] = E("nginx_custom_cmd").value;
-	new_dbus["nginx_custom_stop_cmd"] = E("nginx_custom_stop_cmd").value;
+	var allowCmd = cmdAllowed && E("nginx_cmd_enable").checked;
+	new_dbus.nginx_cmd_enable = allowCmd ? "1" : "0";
+	new_dbus.nginx_start_b64 = allowCmd ? b64EncodeUnicode(E("nginx_custom_cmd").value) : "";
+	new_dbus.nginx_stop_b64 = allowCmd ? b64EncodeUnicode(E("nginx_custom_stop_cmd").value) : "";
 	var id = parseInt(Math.random() * 100000000);
 	var postData = {"id": id, "method": "nginx_config.sh", "params": ["web_submit"], "fields": new_dbus};
 	$.ajax({
@@ -1267,6 +1326,7 @@ function save(mode){
 }
 
 function get_log(flag){
+	var sequence = ++logSequence;
 	showALLoadingBar();
 	$.ajax({
 		url: '/_temp/nginx_log.txt',
@@ -1274,6 +1334,7 @@ function get_log(flag){
 		cache: false,
 		dataType: 'text',
 		success: function(response) {
+			if (sequence !== logSequence) return;
 			var retArea = E("log_content");
 			if (response.search("DD01N05S") != -1) {
 				retArea.value = response.myReplace("DD01N05S", " ");
@@ -1288,11 +1349,12 @@ function get_log(flag){
 				count_down_close();
 				return false;
 			}
-			setTimeout("get_log(" + flag + ");", 500);
+			logTimer = setTimeout(function(){ get_log(flag); }, 500);
 			retArea.value = response.myReplace("DD01N05S", " ");
 			retArea.scrollTop = retArea.scrollHeight;
 		},
 		error: function(xhr) {
+			if (sequence !== logSequence) return;
 			E("loading_block_title").innerHTML = "暂无日志信息 ...";
 			E("log_content").value = "日志文件为空，请关闭本窗口！";
 			return false;
@@ -1301,12 +1363,14 @@ function get_log(flag){
 }
 
 function showALLoadingBar(){
-	document.scrollingElement.scrollTop = 0;
+	clearTimeout(logTimer); clearTimeout(closeTimer);
 	E("loading_block_title").innerHTML = "Nginx 日志信息";
 	E("LoadingBar").classList.remove("ls-hidden");
 }
 
 function hideALLoadingBar(){
+	++logSequence;
+	clearTimeout(logTimer); clearTimeout(closeTimer);
 	E("LoadingBar").classList.add("ls-hidden");
 	if (refresh_flag == "1") {
 		refreshpage();
@@ -1326,7 +1390,7 @@ function copyTextarea(id){
 
 function count_down_close() {
 	if (count_down == "0") {
-		hideALLoadingBar();
+		return hideALLoadingBar();
 	}
 	if (count_down < 0) {
 		E("ok_button1").innerHTML = "关闭";
@@ -1334,7 +1398,7 @@ function count_down_close() {
 	}
 	E("ok_button1").innerHTML = "自动关闭（" + count_down + "）";
 	--count_down;
-	setTimeout("count_down_close();", 1000);
+	closeTimer = setTimeout(count_down_close, 1000);
 }
 
 function reload_Soft_Center() {
@@ -1345,7 +1409,7 @@ function reload_Soft_Center() {
 function open_conf_editor(target){
 	current_conf_target = target;
 	E("config_modal_title").innerHTML = (target == "php") ? "编辑 PHP-FPM 配置" : "编辑 Nginx 配置";
-	E("config_modal_path").innerHTML = (target == "php") ? "/opt/etc/php8-fpm.ini" : "/opt/etc/nginx/nginx.conf";
+	E("config_modal_path").innerHTML = (target == "php") ? "/koolshare/configs/nginx/php8-fpm.ini" : "/koolshare/configs/nginx/nginx/nginx.conf";
 	E("config_editor").value = "正在读取配置...";
 	E("ConfigModal").classList.remove("ls-hidden");
 	load_conf_content(target);
@@ -1365,8 +1429,12 @@ function load_conf_content(target){
 		data: JSON.stringify(postData),
 		dataType: "json",
 		success: function(response) {
+			if (!/^nginx_export_[0-9a-f]{16}$/.test(response.result)) {
+				E("config_editor").value = "读取配置失败";
+				return;
+			}
 			$.ajax({
-				url: "/_temp/nginx_view.txt?t=" + (new Date().getTime()),
+				url: "/_temp/" + response.result,
 				type: "GET",
 				cache: false,
 				dataType: "text",
@@ -1397,7 +1465,8 @@ function save_conf_content(){
 	var target = current_conf_target;
 	var fields = {"nginx_conf_target": target};
 	var b64 = b64EncodeUnicode(content);
-	var n = 5000;
+	if (b64.length > 87384) { alert("配置不得超过 64 KiB"); return; }
+	var n = 2048;
 	var count = 0;
 	for (var i = 0; i < b64.length; i += n) {
 		fields["nginx_edit_content_" + count] = b64.slice(i, i + n);
@@ -1432,7 +1501,7 @@ function trigger_file_input(id){
 function upload_conf_file(target, input){
 	var file = input.files && input.files[0];
 	if (!file) return;
-	var path = (target == "php") ? "/opt/etc/php8-fpm.ini" : "/opt/etc/nginx/nginx.conf";
+	var path = (target == "php") ? "/koolshare/configs/nginx/php8-fpm.ini" : "/koolshare/configs/nginx/nginx/nginx.conf";
 	if (!window.confirm("确定使用 " + file.name + " 覆盖 " + path + " 吗？")) {
 		input.value = "";
 		return;
@@ -1476,7 +1545,7 @@ function upload_www_archive(input){
 		input.value = "";
 		return;
 	}
-	if (!window.confirm("上传解压后将清空并覆盖 /opt/etc/www/ 原文件内容，确定继续吗？")) {
+	if (!window.confirm("上传解压后将清空并覆盖 /koolshare/configs/nginx/www/ 原文件内容，确定继续吗？")) {
 		input.value = "";
 		return;
 	}
@@ -1520,9 +1589,9 @@ function download_www_archive(){
 		data: JSON.stringify(postData),
 		dataType: "json",
 		success: function(r) {
-			if (r.result == id) {
+			if (/^nginx_export_[0-9a-f]{16}$/.test(r.result)) {
 				var a = document.createElement("a");
-				a.href = window.location.protocol + "//" + window.location.host + "/_temp/nginx_www_backup.tar.gz?t=" + (new Date().getTime());
+				a.href = "/_temp/" + r.result;
 				a.download = "nginx_www.tar.gz";
 				document.body.appendChild(a);
 				a.click();
@@ -1711,7 +1780,7 @@ function download_www_archive(){
 											<div class="ls-status-top" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--ls-border);">
 												<div class="ls-quick-actions">
 													<span id="ly_pannel">
-														<a type="button" id="dgnav" class="ls-btn ls-btn-sm ls-btn-tool" href="#" target="_blank">
+														<a type="button" id="dgnav" class="ls-btn ls-btn-sm ls-btn-tool" href="#" target="_blank" rel="noopener noreferrer">
 															<svg class="ls-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
 															<span id="dgnav_text">访问测试页</span>
 														</a>
@@ -1758,7 +1827,7 @@ function download_www_archive(){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">启用 PHP 组件</div>
-														<div class="ls-setting-desc">关闭后仅运行 Nginx 静态服务，不启动 PHP-FPM 进程</div>
+														<div class="ls-setting-desc">默认关闭。启用 PHP 后，请勿上传来源不明的脚本。</div>
 													</div>
 													<div class="ls-setting-ctrl">
 														<label class="ls-switch ls-switch-sm" for="nginx_php_enable" title="开启或关闭 PHP 组件">
@@ -1782,7 +1851,7 @@ function download_www_archive(){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">外部访问<em>（谨慎）</em></div>
-														<div class="ls-setting-desc">允许外部网络访问服务监听端口，开启前请确认安全风险</div>
+														<div class="ls-setting-desc">仅放行本插件的通配监听端口。默认示例监听回环和 LAN 的 8866 端口。</div>
 													</div>
 													<div class="ls-setting-ctrl">
 														<label class="ls-switch ls-switch-sm" for="nginx_firewall" title="允许外部访问可能会导致被黑客攻击">
@@ -1792,6 +1861,19 @@ function download_www_archive(){
 													</div>
 												</div>
 												<div class="ls-setting-row">
+	<div class="ls-setting-info">
+		<div class="ls-setting-title">自定义启停命令</div>
+		<div id="cmd_note" class="ls-setting-desc">正在检查本机授权…</div>
+		<code id="cmd_auth">touch /jffs/.kc-nginx-commands &amp;&amp; chmod 600 /jffs/.kc-nginx-commands</code>
+	</div>
+	<div class="ls-setting-ctrl">
+		<label class="ls-switch ls-switch-sm" for="nginx_cmd_enable">
+			<input type="checkbox" disabled id="nginx_cmd_enable" aria-label="启用自定义启停命令" />
+			<span class="ls-slider"></span>
+		</label>
+	</div>
+</div>
+<div id="cmd_start_row" class="ls-setting-row ls-hidden">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">启动后执行命令</div>
 														<div class="ls-setting-desc">服务启动成功后自动执行该命令，留空则不执行</div>
@@ -1800,7 +1882,7 @@ function download_www_archive(){
 														<textarea id="nginx_custom_cmd" class="ls-input ls-cmd-textarea" rows="2" placeholder="例如：echo started >> /tmp/nginx_cmd.log" autocomplete="off" spellcheck="false"></textarea>
 													</div>
 												</div>
-												<div class="ls-setting-row">
+												<div id="cmd_stop_row" class="ls-setting-row ls-hidden">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">关闭时执行命令</div>
 														<div class="ls-setting-desc">服务关闭成功后自动执行该命令，留空则不执行</div>
@@ -1816,7 +1898,7 @@ function download_www_archive(){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">Nginx 配置</div>
-														<div class="ls-setting-desc">路径：<code>/opt/etc/nginx/nginx.conf</code></div>
+														<div class="ls-setting-desc">路径：<code>/koolshare/configs/nginx/nginx/nginx.conf</code></div>
 													</div>
 													<div class="ls-setting-ctrl ls-config-actions">
 														<button type="button" class="ls-btn ls-btn-sm" onclick="open_conf_editor('nginx');">编辑</button>
@@ -1827,7 +1909,7 @@ function download_www_archive(){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">PHP 配置</div>
-														<div class="ls-setting-desc">路径：<code>/opt/etc/php8-fpm.ini</code></div>
+														<div class="ls-setting-desc">路径：<code>/koolshare/configs/nginx/php8-fpm.ini</code></div>
 													</div>
 													<div class="ls-setting-ctrl ls-config-actions">
 														<button type="button" class="ls-btn ls-btn-sm" onclick="open_conf_editor('php');">编辑</button>
@@ -1838,7 +1920,7 @@ function download_www_archive(){
 												<div class="ls-setting-row">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">HTML 站点目录</div>
-														<div class="ls-setting-desc">路径：<code>/opt/etc/www/</code>，支持上传 .tar.gz 压缩包，解压后自动覆盖目录内容</div>
+														<div class="ls-setting-desc">路径：<code>/koolshare/configs/nginx/www/</code>，支持普通文件和目录组成的 .tar.gz 包，不含链接。</div>
 													</div>
 													<div class="ls-setting-ctrl ls-config-actions">
 														<button type="button" class="ls-btn ls-btn-sm" onclick="download_www_archive();">下载当前文件</button>
@@ -1849,9 +1931,9 @@ function download_www_archive(){
 												<div class="ls-help-callout">
 													<strong>说明：</strong>
 													<ul style="margin:6px 0 0 0;">
-														<li>在线编辑或上传配置覆盖后，若服务正在运行将自动重启以应用新配置。</li>
-														<li>上传 HTML 压缩包会<em>清空并覆盖</em> <code>/opt/etc/www/</code> 原有内容，操作前请先下载备份。</li>
-														<li>“下载当前文件”会将当前 <code>/opt/etc/www/</code> 打包为 tar.gz 下载。</li>
+														<li>保存前先检查配置。运行中的服务会自动重启，启动失败时恢复原配置。服务以低权限账户运行，请选用 1024 及以上端口。</li>
+														<li>上传 HTML 压缩包会<em>清空并覆盖</em> <code>/koolshare/configs/nginx/www/</code> 原有内容，操作前请先下载备份。</li>
+														<li>“下载当前文件”会将当前 <code>/koolshare/configs/nginx/www/</code> 打包为 tar.gz 下载。</li>
 													</ul>
 												</div>
 											</div>
@@ -1862,7 +1944,7 @@ function download_www_archive(){
 											<strong>安全提示：</strong>
 											<ul style="margin:6px 0 0 0;">
 												<li>若无必要请务必 <em>不要开启</em> 外部访问，开启后请确认防火墙与服务配置安全。</li>
-												<li>自定义启动/关闭命令会在 <em>root 权限</em> 下执行，请谨慎填写。</li>
+												<li>仅在本机授权且勾选后才会以 root 权限执行启停命令。删除 <code>/jffs/.kc-nginx-commands</code> 可撤销授权。</li>
 												<li>修改配置文件前请确认语法正确，错误配置可能导致服务无法启动。</li>
 											</ul>
 										</div>
