@@ -858,10 +858,7 @@
 	white-space: pre-wrap;
 	word-break: break-word;
 	overflow-y: auto;
-	scrollbar-width: none;
-	-ms-overflow-style: none;
 }
-.ls-cmd-textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
 #nginx_custom_cmd, #nginx_custom_stop_cmd { width: 320px; max-width: 52vw; }
 
 /* Reset checkbox block */
@@ -1023,15 +1020,21 @@
 #app .ls-modal, #app .ls-modal * {box-sizing:border-box}
 #app .ls-modal {color:var(--ls-text)}
 #app .ls-modal-body {min-height:0;overflow:auto}
-#app .ls-modal-textarea, #app .ls-cmd-textarea {
+#app .ls-modal-textarea {
 	background-color:var(--ls-code-bg); color:var(--ls-code-text);
 	border-color:var(--ls-input-border); scrollbar-width:thin;
 	scrollbar-color:var(--ls-accent-border) transparent;
 }
 #app .ls-modal-textarea::-webkit-scrollbar {width:6px}
 #app .ls-modal-textarea::-webkit-scrollbar-thumb {background:var(--ls-accent-border);border-radius:6px}
+#app .ls-cmd-textarea {
+	background-color:var(--ls-code-bg); color:var(--ls-code-text);
+	border-color:var(--ls-input-border);
+	scrollbar-width:none !important; -ms-overflow-style:none;
+}
+#app .ls-cmd-textarea::-webkit-scrollbar {display:none !important; width:0 !important; height:0 !important}
+#app .ls-cmd-textarea::-webkit-scrollbar-thumb {background:transparent}
 #app .ls-wrap code, #app .ls-setting-desc, #app .ls-modal-sub {overflow-wrap:anywhere}
-#app #cmd_auth {display:block;max-width:450px;margin-top:6px;color:var(--ls-link);font-size:11px;user-select:all}
 #app .ls-switch input:disabled + .ls-slider {opacity:.48;cursor:not-allowed}
 #app .ls-setting-row {gap:12px}
 #app .ls-setting-ctrl {max-width:100%}
@@ -1046,13 +1049,10 @@ var dbus = {};
 var refresh_flag;
 var count_down;
 var current_conf_target = "nginx";
-var params_check = ['nginx_php_enable', 'nginx_watchdog', 'nginx_firewall'];
-var logTimer, closeTimer, logSequence = 0, cmdAllowed = false;
+var params_check = ['nginx_php_enable', 'nginx_watchdog', 'nginx_firewall', 'nginx_root_enable'];
+var logTimer, closeTimer, logSequence = 0;
 function showCmdMode() {
-	var box = E("nginx_cmd_enable"), on = box.checked && cmdAllowed;
-	box.disabled = !cmdAllowed;
-	E("cmd_note").textContent = cmdAllowed ? "已获本机授权。启用后，保存的命令以 root 权限执行。" : "默认关闭。管理员须先用 SSH 执行下方命令，再刷新页面启用。";
-	E("cmd_auth").style.display = cmdAllowed ? "none" : "";
+	var on = E("nginx_cmd_enable").checked;
 	E("cmd_start_row").classList.toggle("ls-hidden", !on);
 	E("cmd_stop_row").classList.toggle("ls-hidden", !on);
 }
@@ -1230,8 +1230,11 @@ function register_event(){
 		save(0);
 	});
 	$("#nginx_cmd_enable").on("change", function(){
-		if (this.checked && (!cmdAllowed || !confirm("启停命令将以 root 权限执行，仅使用已核对的命令。确认启用？"))) this.checked = false;
+		if (this.checked && !confirm("设置的启停命令将以 root 权限执行，请确保命令可信。确认启用？")) this.checked = false;
 		showCmdMode();
+	});
+	$("#nginx_root_enable").on("change", function(){
+		if (this.checked && !confirm("Nginx 将以 root 权限运行，请确认配置和站点可信。确认启用？")) this.checked = false;
 	});
 	$("#nginx_firewall").on("change", function(){
 		if (this.checked && !confirm("将为 Nginx 的通配监听端口放行外部访问。请确认配置和站点内容适合公开。")) this.checked = false;
@@ -1281,9 +1284,6 @@ function check_status(){
 		success: function (response) {
 			var text = response.result || "";
 			var parts = String(text).split("|");
-			cmdAllowed = parts[2] === "1";
-			if (!cmdAllowed) E("nginx_cmd_enable").checked = false;
-			showCmdMode();
 			apply_status_pill(parts[0], "nginx_status_pill", "nginx_status_dot", "nginx_status_pill_text", "Nginx");
 			apply_status_pill(parts[1], "php_status_pill", "php_status_dot", "php_status_pill_text", "PHP");
 			setTimeout("check_status();", 10000);
@@ -1306,10 +1306,10 @@ function save(mode){
 	new_dbus["nginx_php_enable"] = E("nginx_php_enable").checked ? "1" : "0";
 	new_dbus["nginx_watchdog"] = E("nginx_master_enable").checked && E("nginx_watchdog").checked ? "1" : "0";
 	new_dbus["nginx_firewall"] = E("nginx_master_enable").checked && E("nginx_firewall").checked ? "1" : "0";
-	var allowCmd = cmdAllowed && E("nginx_cmd_enable").checked;
-	new_dbus.nginx_cmd_enable = allowCmd ? "1" : "0";
-	new_dbus.nginx_start_b64 = allowCmd ? b64EncodeUnicode(E("nginx_custom_cmd").value) : "";
-	new_dbus.nginx_stop_b64 = allowCmd ? b64EncodeUnicode(E("nginx_custom_stop_cmd").value) : "";
+	new_dbus["nginx_root_enable"] = E("nginx_root_enable").checked ? "1" : "0";
+	new_dbus.nginx_cmd_enable = E("nginx_cmd_enable").checked ? "1" : "0";
+	new_dbus.nginx_start_b64 = b64EncodeUnicode(E("nginx_custom_cmd").value);
+	new_dbus.nginx_stop_b64 = b64EncodeUnicode(E("nginx_custom_stop_cmd").value);
 	var id = parseInt(Math.random() * 100000000);
 	var postData = {"id": id, "method": "nginx_config.sh", "params": ["web_submit"], "fields": new_dbus};
 	$.ajax({
@@ -1861,19 +1861,30 @@ function download_www_archive(){
 													</div>
 												</div>
 												<div class="ls-setting-row">
-	<div class="ls-setting-info">
-		<div class="ls-setting-title">自定义启停命令</div>
-		<div id="cmd_note" class="ls-setting-desc">正在检查本机授权…</div>
-		<code id="cmd_auth">touch /jffs/.kc-nginx-commands &amp;&amp; chmod 600 /jffs/.kc-nginx-commands</code>
-	</div>
-	<div class="ls-setting-ctrl">
-		<label class="ls-switch ls-switch-sm" for="nginx_cmd_enable">
-			<input type="checkbox" disabled id="nginx_cmd_enable" aria-label="启用自定义启停命令" />
-			<span class="ls-slider"></span>
-		</label>
-	</div>
-</div>
-<div id="cmd_start_row" class="ls-setting-row ls-hidden">
+													<div class="ls-setting-info">
+														<div class="ls-setting-title">以 root 权限运行<em>（谨慎）</em></div>
+														<div class="ls-setting-desc">默认以低权限账户运行。开启后 Nginx 以 root 权限运行，可监听 1024 以下端口并访问受保护文件。</div>
+													</div>
+													<div class="ls-setting-ctrl">
+														<label class="ls-switch ls-switch-sm" for="nginx_root_enable" title="开启后 Nginx 将以 root 权限运行，请确认配置和站点可信">
+															<input id="nginx_root_enable" type="checkbox" aria-label="Nginx 以 root 权限运行" />
+															<span class="ls-slider"></span>
+														</label>
+													</div>
+												</div>
+												<div class="ls-setting-row">
+													<div class="ls-setting-info">
+														<div class="ls-setting-title">自定义启停命令</div>
+														<div class="ls-setting-desc">默认关闭。启用后，保存的命令以 root 权限执行，请仅填写可信命令。</div>
+													</div>
+													<div class="ls-setting-ctrl">
+														<label class="ls-switch ls-switch-sm" for="nginx_cmd_enable">
+															<input type="checkbox" id="nginx_cmd_enable" aria-label="启用自定义启停命令" />
+															<span class="ls-slider"></span>
+														</label>
+													</div>
+												</div>
+												<div id="cmd_start_row" class="ls-setting-row ls-hidden">
 													<div class="ls-setting-info">
 														<div class="ls-setting-title">启动后执行命令</div>
 														<div class="ls-setting-desc">服务启动成功后自动执行该命令，留空则不执行</div>
@@ -1931,7 +1942,7 @@ function download_www_archive(){
 												<div class="ls-help-callout">
 													<strong>说明：</strong>
 													<ul style="margin:6px 0 0 0;">
-														<li>保存前先检查配置。运行中的服务会自动重启，启动失败时恢复原配置。服务以低权限账户运行，请选用 1024 及以上端口。</li>
+														<li>保存前先检查配置。运行中的服务会自动重启，启动失败时恢复原配置。默认以低权限账户运行，请选用 1024 及以上端口；开启 root 权限运行后可使用更低端口。</li>
 														<li>上传 HTML 压缩包会<em>清空并覆盖</em> <code>/koolshare/configs/nginx/www/</code> 原有内容，操作前请先下载备份。</li>
 														<li>“下载当前文件”会将当前 <code>/koolshare/configs/nginx/www/</code> 打包为 tar.gz 下载。</li>
 													</ul>
@@ -1944,7 +1955,7 @@ function download_www_archive(){
 											<strong>安全提示：</strong>
 											<ul style="margin:6px 0 0 0;">
 												<li>若无必要请务必 <em>不要开启</em> 外部访问，开启后请确认防火墙与服务配置安全。</li>
-												<li>仅在本机授权且勾选后才会以 root 权限执行启停命令。删除 <code>/jffs/.kc-nginx-commands</code> 可撤销授权。</li>
+												<li>自定义启停命令默认关闭，勾选后将以 root 权限执行，请仅填写可信命令。开启 root 权限运行前请确认配置和站点可信。</li>
 												<li>修改配置文件前请确认语法正确，错误配置可能导致服务无法启动。</li>
 											</ul>
 										</div>

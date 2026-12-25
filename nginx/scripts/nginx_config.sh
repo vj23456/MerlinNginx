@@ -12,29 +12,34 @@ WORK=$RUN/work
 LOG=/tmp/upload/nginx_log.txt
 NG=$CFG/nginx/nginx.conf
 PHP=$CFG/php8-fpm.ini
-AUTH=/jffs/.kc-nginx-commands
 enabled() { [ "$(dbus get "nginx_$1")" = 1 ]; }
-say() { printf '【%s】%s\n' "$(date '+%Y年%m月%d日 %H:%M:%S')" "$*"; }
-authorized() {
-    [ ! -L "$AUTH" ] && [ -f "$AUTH" ] &&
-        [ "$(ls -ldn "$AUTH" | awk '{print $1,$3}')" = "-rw------- 0" ]
-}
+say() { printf '【%s】: %s\n' "$(date '+%Y年%m月%d日 %H:%M:%S')" "$*"; }
 hook() {
-    enabled cmd_enable && authorized || return 0
-    local cmd key
+    local cmd key label
     case "$1" in
-        custom_cmd) key=nginx_start_b64 ;;
-        custom_stop_cmd) key=nginx_stop_b64 ;;
+        custom_cmd) key=nginx_start_b64; label=启动 ;;
+        custom_stop_cmd) key=nginx_stop_b64; label=关闭 ;;
         *) return 1 ;;
     esac
+    if [ "$1" = custom_cmd ]; then
+        enabled cmd_enable || return 0
+    else
+        # 启动命令执行过就记录状态，即使之后关闭开关也要补执行一次关闭命令，避免残留进程
+        enabled cmd_enable || [ -f "$RUN/cmd_active" ] || return 0
+        rm -f "$RUN/cmd_active"
+    fi
     cmd=$(dbus get "$key" | /bin/base64 -d) || return 1
     [ -n "$cmd" ] || return 0
-    # Opt-in from a root-only token AND the authenticated settings page.
+    [ "$1" = custom_cmd ] && : >"$RUN/cmd_active"
     # Never include command text, output or secrets in the Web log.
+    say "▶️执行自定义${label}命令…"
     set -- 30
     if timeout --help 2>&1 | grep -q -- '-t SECS';then set -- -t 30;fi
-    timeout "$@" /bin/sh -c "$cmd" </dev/null >/dev/null 2>&1 9>&- ||
-        say "自定义命令失败或超时。"
+    if timeout "$@" /bin/sh -c "$cmd" </dev/null >/dev/null 2>&1 9>&-; then
+        say "🟢自定义${label}命令执行完成"
+    else
+        say "🔴自定义${label}命令执行失败或超时。"
+    fi
 }
 pid_for() {
     local p
@@ -53,21 +58,47 @@ runtime() {
     local src="$RUN/stage" checksum
     checksum=$(openssl dgst -sha256 "$ROOT/core.xz" | awk '{print $NF}')
     [ -n "$checksum" ] && [ "$checksum" = "$(awk '$2=="core.xz"{print $1}' "$ROOT/SHA256SUMS")" ] ||
-        { say "运行包校验失败。"; return 1; }
+        { say "❌运行包校验失败，请重新安装插件。"; return 1; }
     rm -f "$RUN/decode-ok"
     rm -rf "$src"
     mkdir "$src" || return 1
     ( "$HELPER" core <"$ROOT/core.xz" && touch "$RUN/decode-ok" ) | tar -xf - -C "$src" &&
         [ -f "$RUN/decode-ok" ] && [ -x "$src/loader" ] && [ -x "$src/nginx" ] && [ -x "$src/php-fpm" ] ||
-        { rm -rf "$src" "$RUN/decode-ok"; say "运行环境解包失败。"; return 1; }
+        { rm -rf "$src" "$RUN/decode-ok"; say "❌运行环境解包失败，请重新安装插件。"; return 1; }
     rm -f "$RUN/decode-ok"
     mv "$src" "$CORE" || return 1
+}
+ensure_dirs() {
+    # 从 nginx 校验失败日志中提取缺失路径，补齐其父目录，兼容任意配置写法与 include
+    local p d created=0
+    while IFS= read -r p; do
+        case "$p" in
+            /*/*) d=${p%/*} ;;
+            *) continue ;;
+        esac
+        [ -d "$d" ] && continue
+        mkdir -p "$d" 2>/dev/null || continue
+        chown -R 65534:65534 "$d" 2>/dev/null
+        created=1
+    done <<EOF
+$(sed -n 's/.*[()] "\([^"]*\)" failed (2: No such file or directory).*/\1/p' "$RUN/test.log")
+EOF
+    [ "$created" = 1 ]
+}
+test_conf() {
+    local i=0 kind=$1 conf=$2
+    while :; do
+        if [ "$kind" = nginx ]; then ng_test "$conf"; else php_test "$conf"; fi >"$RUN/test.log" 2>&1 && return 0
+        [ "$kind" = nginx ] && [ "$i" -lt 10 ] && ensure_dirs || break
+        i=$((i+1))
+    done
+    say "❌配置校验失败，保留原配置："; head -c 512 "$RUN/test.log"; echo; return 1
 }
 prepare_env() {
     runtime || return 1
     export PHP_INI_SCAN_DIR="$RUN/empty" TMPDIR="$WORK" HOME="$WORK"
-    mkdir -p "$WORK" "$RUN/empty" || return 1
-    [ ! -L "$WORK" ] && chown 65534:65534 "$WORK" && chmod 700 "$WORK" || return 1
+    mkdir -p "$WORK" "$WORK/logs" "$RUN/empty" || return 1
+    [ ! -L "$WORK" ] && chown -R 65534:65534 "$WORK" && chmod 700 "$WORK" || return 1
     local ip
     if enabled firewall; then
         echo 'listen 8866;'
@@ -80,18 +111,30 @@ prepare_env() {
         fi
     fi >"$RUN/listen.conf"
 }
-run() {
+run_low() {
     "$HELPER" run "$CORE/loader" --library-path "$CORE" "$@" 9>&-
 }
+run_root() {
+    "$CORE/loader" --library-path "$CORE" "$@" 9>&-
+}
+run() {
+    if enabled root_enable; then run_root "$@"; else run_low "$@"; fi
+}
+root_user() {
+    # 部分固件的 UID 0 账户为 admin 且组名不同，nginx 只写用户名时还会按同名查找组
+    local u gid grp
+    u=$(awk -F: '$3==0 && $1 ~ /^[A-Za-z_][A-Za-z0-9_-]*$/ {print $1; exit}' /etc/passwd 2>/dev/null)
+    gid=$(awk -F: -v u="${u:-root}" '$1==u {print $4; exit}' /etc/passwd 2>/dev/null)
+    grp=$(awk -F: -v g="${gid:-0}" '$3==g && $1 ~ /^[A-Za-z_][A-Za-z0-9_-]*$/ {print $1; exit}' /etc/group 2>/dev/null)
+    echo "${u:-root} ${grp:-root}"
+}
 ng_test() {
-    run "$CORE/nginx" -e stderr -p "$WORK/" -g "daemon off; pid $WORK/master.pid;" -t -c "$1"
+    local g="daemon off; pid $WORK/master.pid;"
+    enabled root_enable && g="$g user $(root_user);"
+    run "$CORE/nginx" -e stderr -p "$WORK/" -g "$g" -t -c "$1"
 }
 php_test() {
-    run "$CORE/php-fpm" -t -c "$CFG/php.ini" -y "$1"
-}
-test_conf() {
-    if [ "$1" = nginx ]; then ng_test "$2"; else php_test "$2"; fi >"$RUN/test.log" 2>&1 ||
-        { say "配置校验失败，保留原配置。"; head -c 512 "$RUN/test.log"; echo; return 1; }
+    run_low "$CORE/php-fpm" -t -c "$CFG/php.ini" -y "$1"
 }
 # Only manage the plugin's dedicated chain, never other INPUT rules.
 fw_clear() {
@@ -104,11 +147,12 @@ fw_clear() {
     done
 }
 ports() {
-    local np
+    local np min=1024
     np=$(pid_for nginx) || return
-    netstat -lntp 2>/dev/null | awk -v p="$np/" 'index($NF,p)==1 && /LISTEN/ {
+    enabled root_enable && min=1
+    netstat -lntp 2>/dev/null | awk -v p="$np/" -v min="$min" 'index($NF,p)==1 && /LISTEN/ {
        addr=$4; sub(/:[0-9]+$/, "", addr); sub(/^.*:/,"",$4)
-       if ($4+0>=1024 && $4+0<=65535) print (index(addr,":")?"6":"4"),addr,$4
+       if ($4+0>=min && $4+0<=65535) print (index(addr,":")?"6":"4"),addr,$4
     }' | sort -u
 }
 firewall() {
@@ -137,7 +181,7 @@ stop_instance() {
         while pid_for "$name" >/dev/null; do
             i=$((i+1))
             [ "$i" != 20 ] || kill -TERM "$p" 2>/dev/null
-            [ "$i" -le 40 ] || { say "进程未退出，停止操作。"; return 1; }
+            [ "$i" -le 40 ] || { say "🔴$name 进程未退出，已停止操作。"; return 1; }
             usleep 100000
         done
     done
@@ -150,18 +194,26 @@ stop_all() {
     pid_for nginx >/dev/null && active=1
     cru d kcNginxWatch >/dev/null 2>&1
     fw_clear
+    if pid_for nginx >/dev/null || pid_for php >/dev/null; then
+        say "⛔关闭 Nginx 和 PHP-FPM 进程…"
+    fi
     stop_instance || return 1
-    [ "$active" = 0 ] || hook custom_stop_cmd
+    if [ "$active" = 1 ] || [ -f "$RUN/cmd_active" ]; then hook custom_stop_cmd; fi
     rm -rf "$WORK" "$CORE" "$RUN/empty"
-    say "Nginx 和 PHP-FPM 已停止。"
+    say "✅Nginx 和 PHP-FPM 已停止"
 }
 launch() {
-    local i=0
+    local i=0 ng_g="daemon off; pid $WORK/master.pid;"
     if enabled php_enable;then
         nohup env -i PATH=/bin:/usr/bin HOME="$WORK" TMPDIR="$WORK" PHP_INI_SCAN_DIR="$RUN/empty" "$HELPER" run "$CORE/loader" --library-path "$CORE" "$CORE/php-fpm" -F -c "$CFG/php.ini" -y "$PHP" </dev/null >"$RUN/php.log" 2>&1 9>&- &
         echo $! >"$RUN/php.pid"
     fi
-    nohup env -i PATH=/bin:/usr/bin HOME="$WORK" TMPDIR="$WORK" PHP_INI_SCAN_DIR="$RUN/empty" "$HELPER" run "$CORE/loader" --library-path "$CORE" "$CORE/nginx" -e stderr -p "$WORK/" -g "daemon off; pid $WORK/master.pid;" -c "$NG" </dev/null >"$RUN/nginx.log" 2>&1 9>&- &
+    if enabled root_enable; then
+        ng_g="$ng_g user $(root_user);"
+        nohup env -i PATH=/bin:/usr/bin HOME="$WORK" TMPDIR="$WORK" PHP_INI_SCAN_DIR="$RUN/empty" "$CORE/loader" --library-path "$CORE" "$CORE/nginx" -e stderr -p "$WORK/" -g "$ng_g" -c "$NG" </dev/null >"$RUN/nginx.log" 2>&1 9>&- &
+    else
+        nohup env -i PATH=/bin:/usr/bin HOME="$WORK" TMPDIR="$WORK" PHP_INI_SCAN_DIR="$RUN/empty" "$HELPER" run "$CORE/loader" --library-path "$CORE" "$CORE/nginx" -e stderr -p "$WORK/" -g "$ng_g" -c "$NG" </dev/null >"$RUN/nginx.log" 2>&1 9>&- &
+    fi
     echo $! >"$RUN/nginx.pid"
     while [ "$i" -lt 40 ];do
         usleep 150000
@@ -170,47 +222,55 @@ launch() {
         fi
         i=$((i+1))
     done
-    say "启动失败，请检查端口冲突和配置。"
+    say "🔴Nginx 启动失败，请检查端口冲突和配置！"
     for f in "$RUN/nginx.log" "$RUN/php.log";do
         [ ! -f "$f" ] || [ -L "$f" ] || tail -n 3 "$f" | head -c 500
+        echo
     done
     stop_instance
     return 1
 }
 start_all() {
-    say "准备运行环境并校验配置…"
+    local np pp was_active=0
+    say "🟠启动 Nginx 服务，准备运行环境并校验配置…"
     prepare_env && test_conf nginx "$NG" || return 1
     if enabled php_enable; then
-        [ -c /dev/null ] || { say "系统 /dev/null 异常，PHP 无法启动，请联系管理员。"; return 1; }
+        [ -c /dev/null ] || { say "❌系统 /dev/null 异常，PHP 无法启动，请联系管理员。"; return 1; }
         test_conf php "$PHP" || return 1
     fi
     fw_clear
-    stop_instance && launch || return 1
+    pid_for nginx >/dev/null && was_active=1
+    stop_instance || return 1
+    if [ "$was_active" = 1 ] || [ -f "$RUN/cmd_active" ]; then hook custom_stop_cmd; fi
+    launch || return 1
     if ! firewall;then
         fw_clear; dbus set nginx_firewall=0
-        say "外部访问规则应用失败，已撤销。"
+        say "🔴外部访问规则应用失败，已撤销。"
         stop_instance; return 1
     fi
     dbus set nginx_status="运行中"
     dbus set nginx_htpcore="$(run "$CORE/nginx" -v 2>&1 | awk -F/ '/nginx version/{print "Nginx "$2}')"
-    dbus set nginx_phpcore="$(run "$CORE/php-fpm" -c "$CFG/php.ini" -v 2>&1 | awk '/^PHP [0-9]/{print "PHP "$2;exit}')"
+    dbus set nginx_phpcore="$(run_low "$CORE/php-fpm" -c "$CFG/php.ini" -v 2>&1 | awk '/^PHP [0-9]/{print "PHP "$2;exit}')"
     cru d kcNginxWatch >/dev/null 2>&1
     if enabled watchdog;then cru a kcNginxWatch "*/1 * * * * /koolshare/scripts/nginx_config.sh scan";fi
-    say "Nginx 已启动，端口 $(dbus get nginx_port)。"
-    if enabled php_enable; then say "PHP-FPM 已启动。";fi
+    np=$(pid_for nginx)
+    say "🟢Nginx 启动成功，PID：${np}，端口：$(dbus get nginx_port)"
+    if enabled php_enable; then
+        pp=$(pid_for php)
+        say "🟢PHP-FPM 启动成功，PID：${pp}"
+    fi
     hook custom_cmd
     return 0
 }
 status() {
-    local n p a=0
-    authorized && a=1
+    local n p
     n=$(pid_for nginx)
     p=$(pid_for php)
     if [ -n "$n" ];then n="Nginx 运行正常（PID $n）"
     elif enabled enable;then n="Nginx 未运行";else n="Nginx 未启用";fi
     if [ -n "$p" ];then p="PHP 运行正常（PID $p）"
     elif enabled enable && enabled php_enable;then p="PHP 未运行";else p="PHP 未启用";fi
-    http_response "$n|$p|$a"
+    http_response "$n|$p"
 }
 target() {
     case "$(dbus get nginx_conf_target)" in
@@ -239,29 +299,29 @@ save_conf() {
     else
         edit || return 1
     fi
-    [ -s "$RUN/incoming" ] && [ "$(wc -c <"$RUN/incoming")" -le 65536 ] || { say "配置须在 1 至 65536 字节之间。"; return 1; }
+    [ -s "$RUN/incoming" ] && [ "$(wc -c <"$RUN/incoming")" -le 65536 ] || { say "❌配置须在 1 至 65536 字节之间。"; return 1; }
     cp "$RUN/incoming" "$tmp" && chmod 644 "$tmp" && prepare_env && test_conf "$kind" "$tmp" ||
         { rm -f "$tmp"; return 1; }
     cp "$file" "$file.prev" && mv -f "$tmp" "$file" || return 1
     if enabled enable && ! start_all;then
-        say "新配置无法启动，恢复上一份配置。"
+        say "⚠️新配置无法启动，恢复上一份配置。"
         mv -f "$file.prev" "$file"
-        start_all || say "旧配置也未能启动，请检查。"
+        start_all || say "🔴旧配置也未能启动，请检查。"
         return 1
     fi
     rm -f "$file.prev"
-    say "配置已通过校验并保存。"
+    say "✅配置已通过校验并保存"
 }
 site_upload() {
     local up=/tmp/upload/nginx_upload_www.tar.gz tmp=$CFG/.site.$$ limit
     [ -f "$up" ] && [ ! -L "$up" ] && [ -s "$up" ] || return 1
     limit=$(df -k /jffs | awk 'END{print $4-2048}')
-    [ "$limit" -gt 0 ] || { say "JFFS 空间不足。";return 1; }
+    [ "$limit" -gt 0 ] || { say "❌JFFS 空间不足。";return 1; }
     [ "$limit" -lt 32768 ] || limit=32768
     mkdir "$tmp" || return 1
     if ! (cd "$tmp" && "$HELPER" site "$up" "$limit");then
         rm -rf "$tmp"; rm -f "$up"
-        say "站点包无效、超出空间或含不支持的路径和链接，原站点未变。";return 1
+        say "❌站点包无效、超出空间或含不支持的路径和链接，原站点未变。";return 1
     fi
     rm -f "$up"
     if [ -d "$tmp/www" ] && [ "$(ls -A "$tmp" | wc -l)" -eq 1 ];then
@@ -270,19 +330,21 @@ site_upload() {
     mv "$WWW" "$tmp.old" || return 1
     mv "$tmp" "$WWW" || { mv "$tmp.old" "$WWW";return 1; }
     rm -rf "$tmp.old"
-    say "站点已更新。"
+    say "✅站点已更新"
 }
 web_action() {
     case "$1" in
         web_submit)
-            [ "$(dbus get nginx_enable)" != 2 ] || dbus set nginx_enable=1
-            if ! authorized;then
-                enabled cmd_enable && say "自定义命令未获管理员授权，保持关闭。"
-                dbus set nginx_cmd_enable=0
-            fi
+            local mode
+            mode=$(dbus get nginx_enable)
+            [ "$mode" != 2 ] || dbus set nginx_enable=1
             if enabled enable;then
+                if [ "$mode" = 2 ]; then say "🔁重启 Nginx 服务…"; else say "▶️开启 Nginx 服务…"; fi
                 start_all || { pid_for nginx >/dev/null || dbus set nginx_enable=0; return 1; }
-            else stop_all;fi ;;
+            else
+                say "ℹ️停止 Nginx 服务…"
+                stop_all
+            fi ;;
         saveconf|uploadconf) save_conf "$1" ;;
         uploadwww) site_upload ;;
     esac
@@ -320,7 +382,7 @@ main() {
                 rm -f "$RUN/incoming"
                 enabled enable || rm -rf "$CORE" "$WORK"
             fi
-            [ "$rc" = 0 ] || say "操作失败，请检查上方提示。" >>"$LOG"
+            [ "$rc" = 0 ] || say "❌操作失败，请检查上方提示。" >>"$LOG"
             echo DD01N05S >>"$LOG"
             return "$rc" ;;
         ?*) http_response error;return 1 ;;

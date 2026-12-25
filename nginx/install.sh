@@ -55,7 +55,7 @@ enabled=0
 if [ -f "$ROOT/owned" ];then
     enabled=$(dbus get nginx_enable || :)
 else
-    for key in enable watchdog firewall php_enable cmd_enable; do dbus set nginx_$key=0;done
+    for key in enable watchdog firewall php_enable root_enable cmd_enable; do dbus set nginx_$key=0;done
     dbus remove nginx_start_b64 || :
     dbus remove nginx_stop_b64 || :
 fi
@@ -90,7 +90,7 @@ dbus set softcenter_module_nginx_install=1
 dbus set softcenter_module_nginx_name=nginx
 dbus set softcenter_module_nginx_title=Nginx
 dbus set softcenter_module_nginx_description="轻量 Web 服务器、反向代理及可选 PHP-FPM"
-for key in enable watchdog firewall php_enable cmd_enable; do
+for key in enable watchdog firewall php_enable root_enable cmd_enable; do
     if [ -z "$(dbus get nginx_$key)" ]; then dbus set nginx_$key=0; fi
 done
 dbus set nginx_status="已停止"
